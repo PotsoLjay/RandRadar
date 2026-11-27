@@ -1,7 +1,8 @@
 from fastapi import FastAPI, UploadFile, HTTPException
+from pydantic import BaseModel
 from app.parsers.registry import get_parser
 from app.services.hybrid import categorise_transaction
-from pydantic import BaseModel
+from app.services.insights import build_insights
 from app.services.training_data import MERCHANTS
 from app.services.corrections import save_correction
 from app.services.ml_categoriser import retrain
@@ -12,6 +13,7 @@ app = FastAPI(title="RandRadar")
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
 
 VALID_CATEGORIES = set(MERCHANTS) | {"Income"}
 
@@ -34,8 +36,8 @@ def correct(body: Correction):
     retrain()
     return {"status": "saved", "description": body.description, "category": body.category}
 
-@app.post("/upload")
-async def upload(file: UploadFile):
+
+async def read_statement(file: UploadFile):
     raw = await file.read()
     try:
         content = raw.decode("utf-8-sig")
@@ -51,12 +53,27 @@ async def upload(file: UploadFile):
         transactions = parser.parse(content)
     except (KeyError, ValueError) as e:
         raise HTTPException(status_code=422, detail=f"Could not read statement rows: {e}")
-    
+
     for tx in transactions:
         tx.category = categorise_transaction(tx.description, tx.direction)
-    
+    return parser, transactions
+
+
+@app.post("/upload")
+async def upload(file: UploadFile):
+    parser, transactions = await read_statement(file)
     return {
         "bank": parser.name,
         "count": len(transactions),
         "transactions": transactions,
+    }
+
+
+@app.post("/analyse")
+async def analyse(file: UploadFile):
+    parser, transactions = await read_statement(file)
+    return {
+        "bank": parser.name,
+        "count": len(transactions),
+        "insights": build_insights(transactions),
     }
