@@ -11,3 +11,4 @@ class Transaction(BaseModel):
     balance: Optional[Decimal] = None
     direction: Literal["debit", "credit"]
     raw_text: str
+    category: Optional[str] = None

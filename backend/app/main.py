@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, HTTPException
 from app.parsers.registry import get_parser
+from app.services.categoriser import categorise
 
 app = FastAPI(title="RandRadar")
 
@@ -26,7 +27,9 @@ async def upload(file: UploadFile):
         transactions = parser.parse(content)
     except (KeyError, ValueError) as e:
         raise HTTPException(status_code=422, detail=f"Could not read statement rows: {e}")
-
+    
+    for tx in transactions:
+        tx.category = categorise(tx.description, tx.direction)
     return {
         "bank": parser.name,
         "count": len(transactions),
